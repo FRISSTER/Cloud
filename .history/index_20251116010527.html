@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NoteTaker - Minimal Notes App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Custom styles for minimal, soft design */
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+        }
+        .dark .card {
+            background: rgba(30, 30, 30, 0.8);
+            color: #e5e5e5;
+        }
+        .btn {
+            border-radius: 8px;
+            padding: 10px 20px;
+            transition: all 0.2s ease;
+        }
+        .btn:hover {
+            transform: scale(1.05);
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal.show {
+            display: flex;
+        }
+        .editor {
+            min-height: 400px;
+            border-radius: 8px;
+            padding: 16px;
+            background: #f9f9f9;
+            border: 1px solid #ddd;
+        }
+        .dark .editor {
+            background: #2a2a2a;
+            color: #e5e5e5;
+            border: 1px solid #444;
+        }
+        .toolbar-btn {
+            border-radius: 4px;
+            padding: 8px;
+            margin: 0 4px;
+            transition: background 0.2s ease;
+        }
+        .toolbar-btn:hover {
+            background: #e0e0e0;
+        }
+        .dark .toolbar-btn:hover {
+            background: #444;
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+    <div id="app" class="min-h-screen">
+        <!-- Header with theme toggle -->
+        <header class="flex justify-between items-center p-4 bg-white dark:bg-gray-800 shadow-sm">
+            <h1 class="text-2xl font-bold">NoteTaker</h1>
+            <button id="theme-toggle" class="btn bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200">Toggle Dark Mode</button>
+        </header>
+
+        <!-- Homepage -->
+        <section id="homepage" class="flex flex-col items-center justify-center min-h-[80vh] text-center fade-in">
+            <h2 class="text-4xl font-light mb-4">Welcome to NoteTaker</h2>
+            <p class="text-lg mb-8">Capture your thoughts effortlessly.</p>
+            <button id="start-writing" class="btn bg-blue-500 text-white hover:bg-blue-600">Start Writing</button>
+        </section>
+
+        <!-- Dashboard -->
+        <section id="dashboard" class="p-4 hidden fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">Your Notes</h2>
+                <button id="new-note" class="btn bg-green-500 text-white hover:bg-green-600">New Note</button>
+            </div>
+            <input id="search" type="text" placeholder="Search notes..." class="w-full p-2 mb-4 border rounded-lg dark:bg-gray-800 dark:border-gray-600">
+            <div id="notes-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Notes will be rendered here -->
+            </div>
+        </section>
+
+        <!-- Editor -->
+        <section id="editor" class="p-4 hidden fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">Edit Note</h2>
+                <button id="save-note" class="btn bg-blue-500 text-white hover:bg-blue-600">Save</button>
+            </div>
+            <input id="note-title" type="text" placeholder="Note Title" class="w-full p-2 mb-4 border rounded-lg dark:bg-gray-800 dark:border-gray-600">
+            <select id="note-category" class="p-2 mb-4 border rounded-lg dark:bg-gray-800 dark:border-gray-600">
+                <option value="">Select Category</option>
+                <option value="Work">Work</option>
+                <option value="Personal">Personal</option>
+                <option value="Ideas">Ideas</option>
+            </select>
+            <div class="toolbar mb-4">
+                <button class="toolbar-btn" onclick="formatText('bold')">B</button>
+                <button class="toolbar-btn" onclick="formatText('italic')">I</button>
+                <button class="toolbar-btn" onclick="formatText('underline')">U</button>
+                <button class="toolbar-btn" onclick="formatText('heading')">H1</button>
+                <button class="toolbar-btn" onclick="formatText('bullet')">•</button>
+                <button class="toolbar-btn" onclick="formatText('code')">Code</button>
+            </div>
+            <div id="note-editor" class="editor" contenteditable="true"></div>
+            <div class="mt-4">
+                <label><input id="pin-note" type="checkbox"> Pin this note</label>
+            </div>
+        </section>
+
+        <!-- Profile Modal -->
+        <div id="profile-modal" class="modal">
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg w-96">
+                <h3 class="text-xl font-bold mb-4">Edit Profile</h3>
+                <input type="text" placeholder="Name" class="w-full p-2 mb-4 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+                <input type="email" placeholder="Email" class="w-full p-2 mb-4 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+                <div class="flex justify-end">
+                    <button id="close-modal" class="btn bg-gray-500 text-white hover:bg-gray-600 mr-2">Cancel</button>
+                    <button class="btn bg-blue-500 text-white hover:bg-blue-600">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Theme toggle
+        const themeToggle = document.getElementById('theme-toggle');
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            localStorage.setItem('theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+        });
+        if (localStorage.getItem('theme') === 'dark') document.body.classList.add('dark');
+
+        // Navigation
+        const homepage = document.getElementById('homepage');
+        const dashboard = document.getElementById('dashboard');
+        const editor = document.getElementById('editor');
+        const startWriting = document.getElementById('start-writing');
+        const newNote = document.getElementById('new-note');
+        const saveNote = document.getElementById('save-note');
+
+        startWriting.addEventListener('click', () => {
+            homepage.classList.add('hidden');
+            dashboard.classList.remove('hidden');
+            loadNotes();
+        });
+        newNote.addEventListener('click', () => {
+            dashboard.classList.add('hidden');
+            editor.classList.remove('hidden');
+            clearEditor();
+        });
+        saveNote.addEventListener('click', () => {
+            saveCurrentNote();
+            editor.classList.add('hidden');
+            dashboard.classList.remove('hidden');
+            loadNotes();
+        });
+
+        // Notes storage
+        let notes = JSON.parse(localStorage.getItem('notes')) || [];
+        let currentNoteId = null;
+
+        function loadNotes() {
+            const searchTerm = document.getElementById('search').value.toLowerCase();
+            const filteredNotes = notes.filter(note => 
+                note.title.toLowerCase().includes(searchTerm) || 
+                note.content.toLowerCase().includes(searchTerm) ||
+                note.category.toLowerCase().includes(searchTerm)
+            ).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)); // Pinned first
+
+            const notesList = document.getElementById('notes-list');
+            notesList.innerHTML = '';
+            filteredNotes.forEach(note => {
+                const card = document.createElement('div');
+                card.className = 'card p-4 cursor-pointer';
+                card.innerHTML = `
+                    <h3 class="font-bold">${note.title}</h3>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">${new Date(note.timestamp).toLocaleString()}</p>
+                    <p class="mt-2">${note.content.substring(0, 100)}...</p>
+                    <p class="text-xs mt-1">${note.category}</p>
+                    ${note.pinned ? '<span class="text-yellow-500">📌</span>' : ''}
+                `;
+                card.addEventListener('click', () => editNote(note.id));
+                notesList.appendChild(card);
+            });
+        }
+
+        function saveCurrentNote() {
+            const title = document.getElementById('note-title').value;
+            const content = document.getElementById('note-editor').innerHTML;
+            const category = document.getElementById('note-category').value;
+            const pinned = document.getElementById('pin-note').checked;
+            if (currentNoteId) {
+                const note = notes.find(n => n.id === currentNoteId);
+                note.title = title;
+                note.content = content;
+                note.category = category;
+                note.pinned = pinned;
+            } else {
+                notes.push({
+                    id: Date.now(),
+                    title,
+                    content,
+                    category,
+                    pinned,
+                    timestamp: new Date().toISOString()
+                });
+            }
+            localStorage.setItem('notes', JSON.stringify(notes));
+        }
+
+        function editNote(id) {
+            const note = notes.find(n => n.id === id);
+            currentNoteId = id;
+            document.getElementById('note-title').value = note.title;
+            document.getElementById('note-editor').innerHTML = note.content;
+            document.getElementById('note-category').value = note.category;
+            document.getElementById('pin-note').checked = note.pinned;
+            dashboard.classList.add('hidden');
+            editor.classList.remove('hidden');
+        }
+
+        function clearEditor() {
+            currentNoteId = null;
+            document.getElementById('note-title').value = '';
+            document.getElementById('note-editor').innerHTML = '';
+            document.getElementById('note-category').value = '';
+            document.getElementById('pin-note').checked = false;
+        }
+
+        // Search
+        document.getElementById('search').addEventListener('input', loadNotes);
+
+        // Editor formatting (basic Markdown simulation)
+        function formatText(type) {
+            const editor = document.getElementById('note-editor');
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            const range = selection.getRangeAt(0);
+            let text = selection.toString();
+            let formatted = text;
+            switch (type) {
+                case 'bold': formatted = `**${text}**`; break;
+                case 'italic': formatted = `*${text}*`; break;
+                case 'underline': formatted = `<u>${text}</u>`; break;
+                case 'heading': formatted = `# ${text}`; break;
+                case 'bullet': formatted = `- ${text}`; break;
+                case 'code': formatted = `\`${text}\``; break;
+            }
+            range.deleteContents();
+            range.insertNode(document.createTextNode(formatted));
+        }
+
+        // Profile modal
+        document.querySelector('header h1').addEventListener('click', () => {
+            document.getElementById('profile-modal').classList.add('show');
+        });
+        document.getElementById('close-modal').addEventListener('click', () => {
+            document.getElementById('profile-modal').classList.remove('show');
+        });
+
+        // Initial load
+        loadNotes();
+    </script>
+</body>
+</html>
